@@ -3,6 +3,36 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --pos-bg: #eef2f6;
+    --pos-surface: #ffffff;
+    --pos-panel: #f8fafc;
+    --pos-chip: #e2e8f0;
+    --pos-border: #cbd5e1;
+    --pos-hover: #e2e8f0;
+    --pos-text: #0f172a;
+    --pos-text-secondary: #334155;
+    --pos-muted: #64748b;
+    --pos-scroll-track: #e2e8f0;
+    --pos-scroll-thumb: #94a3b8;
+    --pos-scroll-thumb-hover: #64748b;
+  }
+
+  .dark {
+    --pos-bg: #090d16;
+    --pos-surface: #111827;
+    --pos-panel: #161f33;
+    --pos-chip: #1e293b;
+    --pos-border: #25324d;
+    --pos-hover: rgba(30, 41, 59, 0.85);
+    --pos-text: #f8fafc;
+    --pos-text-secondary: #cbd5e1;
+    --pos-muted: #94a3b8;
+    --pos-scroll-track: #0b1120;
+    --pos-scroll-thumb: #25324d;
+    --pos-scroll-thumb-hover: #334155;
+  }
+
   html,
   body,
   #root {
@@ -10,23 +40,29 @@
     overflow: hidden;
   }
 
-  /* Custom subtle dark scrollbar for retail item lists */
+  body {
+    background-color: var(--pos-bg);
+    color: var(--pos-text);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  /* Custom theme-aware scrollbar for retail item lists */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
 
   ::-webkit-scrollbar-track {
-    background: #0b1120;
+    background: var(--pos-scroll-track);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #25324d;
+    background: var(--pos-scroll-thumb);
     border-radius: 4px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: var(--pos-scroll-thumb-hover);
   }
 }
 

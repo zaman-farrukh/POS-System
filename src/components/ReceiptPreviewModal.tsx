@@ -145,17 +145,17 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
         {/* Modal Header */}
         <div className="flex items-center justify-between border-b border-pos-border bg-pos-panel px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
               <h2
                 id="receipt-modal-title"
-                className="text-base font-bold text-white"
+                className="text-base font-bold text-pos-text"
               >
                 Sale Completed — {sale.invoice_number}
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-pos-muted">
                 80mm thermal receipt preview (saved locally to SQLite)
               </p>
             </div>
@@ -163,7 +163,7 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-700/60 hover:text-white"
+            className="rounded-lg p-1.5 text-pos-muted transition hover:bg-pos-hover hover:text-pos-text"
             aria-label="Close receipt preview"
           >
             <X className="h-5 w-5" />
@@ -172,20 +172,20 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
 
         {/* Status Feedback */}
         {printResult && (
-          <div className="flex items-center gap-2 border-b border-emerald-500/30 bg-emerald-500/10 px-5 py-2 text-xs font-medium text-emerald-300">
+          <div className="flex items-center gap-2 border-b border-emerald-500/30 bg-emerald-500/10 px-5 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <ReceiptText className="h-4 w-4 shrink-0" />
             <span>{printResult.message}</span>
           </div>
         )}
         {printError && (
-          <div className="flex items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-5 py-2 text-xs font-medium text-red-300">
+          <div className="flex items-center gap-2 border-b border-red-500/30 bg-red-500/10 px-5 py-2 text-xs font-medium text-red-700 dark:text-red-300">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>{printError}</span>
           </div>
         )}
 
         {/* Scrollable 80mm Paper Preview */}
-        <div className="flex-1 overflow-y-auto bg-slate-950/70 px-6 py-5">
+        <div className="flex-1 overflow-y-auto bg-slate-200/80 px-6 py-5 dark:bg-slate-950/70">
           <div className="mx-auto w-full max-w-[320px] drop-shadow-2xl">
             <div className="receipt-edge-top" />
             <div
@@ -323,7 +323,7 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
           <button
             type="button"
             onClick={handleSystemPrint}
-            className="flex items-center gap-2 rounded-xl border border-pos-border bg-slate-800 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-700"
+            className="flex items-center gap-2 rounded-xl border border-pos-border bg-pos-chip px-3.5 py-2.5 text-xs font-semibold text-pos-text transition hover:bg-pos-hover"
           >
             <FileText className="h-4 w-4" />
             <span>System Print</span>

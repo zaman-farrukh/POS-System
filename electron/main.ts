@@ -23,7 +23,7 @@ import type {
 
 // Store metadata placeholder — move to a `store_settings` SQLite table in a future iteration
 const STORE_INFO = {
-  name: 'Al-Kareem Supermart',
+  name: 'VELO',
   branch: 'Main Branch — Gulberg III, Lahore',
   address: 'Plot 42-B, Main Boulevard, Gulberg III',
   phone: '+92 42 3571 0042',
@@ -433,7 +433,7 @@ function createWindow(): void {
     show: false,
     backgroundColor: '#090d16',
     autoHideMenuBar: true,
-    title: 'RetailPOS — Offline-First Point of Sale',
+    title: 'VELO — Offline-First Point of Sale',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -489,7 +489,7 @@ if (!gotLock) {
       const message =
         err instanceof Error ? err.stack || err.message : String(err);
       console.error('[MAIN] Fatal startup error:', message);
-      dialog.showErrorBox('RetailPOS Startup Error', message);
+      dialog.showErrorBox('VELO POS Startup Error', message);
       app.quit();
     });
 
