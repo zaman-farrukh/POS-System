@@ -5,7 +5,7 @@
   "description": "Production-ready, offline-first POS desktop application built with Electron, React, TypeScript, Tailwind CSS, Zustand, SQLite (better-sqlite3 + Drizzle ORM), and ESC/POS thermal printing.",
   "main": "dist-electron/main.js",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
