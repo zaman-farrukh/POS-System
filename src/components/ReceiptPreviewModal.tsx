@@ -141,9 +141,9 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
       aria-modal="true"
       aria-labelledby="receipt-modal-title"
     >
-      <div className="flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-pos-border bg-pos-surface shadow-2xl">
+      <div className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-pos-border bg-pos-surface shadow-2xl">
         {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-pos-border bg-pos-panel px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-pos-border bg-pos-panel px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-5 w-5" />
@@ -185,7 +185,7 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
         )}
 
         {/* Scrollable 80mm Paper Preview */}
-        <div className="flex-1 overflow-y-auto bg-slate-200/80 px-6 py-5 dark:bg-slate-950/70">
+        <div className="flex-1 overflow-y-auto bg-slate-200/80 px-3 py-4 dark:bg-slate-950/70 sm:px-6 sm:py-5">
           <div className="mx-auto w-full max-w-[320px] drop-shadow-2xl">
             <div className="receipt-edge-top" />
             <div
@@ -319,34 +319,33 @@ export const ReceiptPreviewModal: React.FC<ReceiptPreviewModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-2.5 border-t border-pos-border bg-pos-panel px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pos-border bg-pos-panel px-3.5 py-3 sm:gap-2.5 sm:px-5 sm:py-3.5">
           <button
             type="button"
             onClick={handleSystemPrint}
-            className="flex items-center gap-2 rounded-xl border border-pos-border bg-pos-chip px-3.5 py-2.5 text-xs font-semibold text-pos-text transition hover:bg-pos-hover"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-pos-border bg-pos-chip px-3 py-2.5 text-xs font-semibold text-pos-text transition hover:bg-pos-hover sm:flex-initial sm:gap-2 sm:px-3.5"
           >
             <FileText className="h-4 w-4" />
             <span>System Print</span>
           </button>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleThermalPrint}
-              disabled={printing}
-              className="flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
-            >
-              <Printer className="h-4 w-4" />
-              <span>{printing ? 'Sending...' : 'ESC/POS Print'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
-            >
-              New Sale (Esc)
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleThermalPrint}
+            disabled={printing}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60 sm:flex-initial sm:gap-2 sm:px-4"
+          >
+            <Printer className="h-4 w-4" />
+            <span>{printing ? 'Sending...' : 'ESC/POS Print'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 sm:ml-auto sm:w-auto"
+          >
+            New Sale (Esc)
+          </button>
         </div>
       </div>
     </div>

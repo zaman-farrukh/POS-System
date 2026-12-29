@@ -13,6 +13,7 @@ import {
   CreditCard,
   Database,
   Delete,
+  LayoutGrid,
   Minus,
   Moon,
   PackageSearch,
@@ -21,6 +22,7 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  ShoppingBag,
   Smartphone,
   Sun,
   Tag,
@@ -80,7 +82,7 @@ const PAYMENT_METHOD_META: Record<
  * Brand logo badge loaded from D:\POS\Images\logo.jpeg (bundled by Vite).
  */
 const BrandLogo: React.FC = () => (
-  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-cyan-500/40 bg-[#0b1220] shadow-lg shadow-cyan-500/20">
+  <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-cyan-500/40 bg-[#0b1220] shadow-lg shadow-cyan-500/20 sm:h-12 sm:w-12">
     <img
       src={brandLogo}
       alt="VELO logo"
@@ -140,7 +142,8 @@ export const PosTerminal: React.FC = () => {
     })
   );
 
-  // Modals
+  // Modals & responsive navigation
+  const [mobileTab, setMobileTab] = useState<'products' | 'cart'>('products');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isHeldModalOpen, setIsHeldModalOpen] = useState(false);
   const [completedReceipt, setCompletedReceipt] =
@@ -504,44 +507,106 @@ export const PosTerminal: React.FC = () => {
     }
   };
 
+  const checkoutActionDock = (
+    <div className="border-t border-pos-border bg-pos-panel p-3 sm:p-4">
+      <div className="mb-2.5 rounded-xl border border-emerald-500/35 bg-pos-surface px-3.5 py-2.5 shadow-inner sm:mb-3 sm:px-4 sm:py-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-pos-muted sm:text-xs">
+            Grand Total (PKR)
+          </span>
+          <span className="font-mono text-2xl font-black tracking-tight text-emerald-600 dark:text-emerald-400 sm:text-3xl">
+            {formatPKR(totals.grandTotal)}
+          </span>
+        </div>
+      </div>
+
+      <div className="mb-2 grid grid-cols-3 gap-2 sm:mb-2.5">
+        <button
+          type="button"
+          onClick={handleHoldBill}
+          className="flex items-center justify-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-2 py-2.5 text-xs font-bold text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-300 sm:gap-1.5 sm:px-3"
+        >
+          <PauseCircle className="h-4 w-4 shrink-0" />
+          <span>Hold<span className="hidden xl:inline"> (F4)</span></span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setIsHeldModalOpen(true)}
+          className="relative flex items-center justify-center gap-1 rounded-xl border border-pos-border bg-pos-surface px-2 py-2.5 text-xs font-bold text-pos-text transition hover:bg-pos-hover sm:gap-1.5 sm:px-3"
+        >
+          <PlayCircle className="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />
+          <span>Held ({heldCarts.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            clearCart();
+            focusBarcodeInput();
+          }}
+          disabled={items.length === 0}
+          className="flex items-center justify-center gap-1 rounded-xl border border-pos-border bg-pos-surface px-2 py-2.5 text-xs font-bold text-red-600 transition hover:border-red-500/40 hover:bg-red-500/15 disabled:opacity-40 dark:text-red-300 sm:gap-1.5 sm:px-3"
+        >
+          <RotateCcw className="h-4 w-4 shrink-0" />
+          <span>Clear</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={openCheckoutModal}
+        disabled={items.length === 0}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3.5 text-sm font-black uppercase tracking-wide text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40 sm:py-4 sm:text-base"
+      >
+        <Banknote className="h-5 w-5" />
+        <span>Checkout & Pay<span className="hidden sm:inline"> (F8)</span></span>
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col bg-pos-bg text-pos-text">
       {/* ── Top Status & Register Header ──────────────────────────────────── */}
-      <header className="flex items-center justify-between gap-4 border-b border-pos-border bg-pos-surface px-4 py-2.5 shadow-sm">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-pos-border bg-pos-surface px-3 py-2 shadow-sm sm:gap-4 sm:px-4 sm:py-2.5">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
           <BrandLogo />
-          <div>
-            <h1 className="text-base font-black tracking-wide text-pos-text">
-              VELO{' '}
-              <span className="ml-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-1.5 truncate text-sm font-black tracking-wide text-pos-text sm:text-base">
+              <span>VELO</span>
+              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
                 {activeCashier.registerId}
               </span>
             </h1>
-            <div className="flex items-center gap-3 text-[11px] text-pos-muted">
-              <span className="flex items-center gap-1">
-                <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                {activeCashier.name}
+            <div className="flex items-center gap-2 text-[10px] text-pos-muted sm:gap-3 sm:text-[11px]">
+              <span className="flex items-center gap-1 truncate">
+                <UserCheck className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400 sm:h-3.5 sm:w-3.5" />
+                <span className="truncate">{activeCashier.name}</span>
               </span>
-              <span className="font-mono text-pos-secondary">{clock}</span>
+              <span className="hidden font-mono text-pos-secondary sm:inline">{clock}</span>
             </div>
           </div>
         </div>
 
         {/* Hardware, Sync & Theme Controls */}
-        <div className="flex items-center gap-2 text-xs">
-          <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">
-            <Database className="h-3.5 w-3.5" />
-            <span className="font-semibold">
+        <div className="flex shrink-0 items-center gap-1.5 text-xs sm:gap-2">
+          <div className="flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-emerald-700 dark:text-emerald-300 sm:gap-1.5 sm:px-2.5">
+            <Database className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden font-semibold md:inline">
               {isWebDemo ? 'Web Demo (Browser Storage)' : 'SQLite Offline-Ready'}
             </span>
+            <span className="text-[11px] font-semibold md:hidden">
+              {isWebDemo ? 'Demo' : 'SQLite'}
+            </span>
             {pendingSyncCount > 0 && (
-              <span className="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                {pendingSyncCount} Pending Sync
+              <span className="ml-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                {pendingSyncCount}
+                <span className="hidden md:inline"> Pending Sync</span>
               </span>
             )}
           </div>
           <div
-            className="flex items-center gap-1.5 rounded-lg border border-pos-border bg-pos-panel px-2.5 py-1.5 text-pos-secondary"
+            className="hidden items-center gap-1.5 rounded-lg border border-pos-border bg-pos-panel px-2.5 py-1.5 text-pos-secondary lg:flex"
             title={printerStatus?.deviceName ?? 'Thermal Printer'}
           >
             <Printer className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
@@ -561,38 +626,76 @@ export const PosTerminal: React.FC = () => {
             {theme === 'dark' ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-amber-400" />
-                <span>Light</span>
+                <span className="hidden sm:inline">Light</span>
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5 text-indigo-600" />
-                <span>Dark</span>
+                <span className="hidden sm:inline">Dark</span>
               </>
             )}
           </button>
         </div>
       </header>
 
-      {/* ── Main Split Workspace ─────────────────────────────────────────── */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* LEFT COLUMN: Barcode Scanner + Active Cart Table */}
-        <section className="flex min-w-[460px] flex-1 flex-col border-r border-pos-border">
-          {/* Auto-focused Barcode / Search Bar */}
+      {/* ── Mobile & Portrait Tablet Tab Switcher (< 1024px) ─────────────── */}
+      <nav
+        aria-label="POS workspace tabs"
+        className="grid shrink-0 grid-cols-2 gap-1 border-b border-pos-border bg-pos-panel p-1.5 lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => setMobileTab('products')}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
+            mobileTab === 'products'
+              ? 'bg-emerald-500 text-slate-950 shadow-sm'
+              : 'text-pos-secondary hover:bg-pos-hover'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          <span>Products ({filteredProducts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('cart')}
+          className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition ${
+            mobileTab === 'cart'
+              ? 'bg-emerald-500 text-slate-950 shadow-sm'
+              : 'text-pos-secondary hover:bg-pos-hover'
+          }`}
+        >
+          <ShoppingBag className="h-4 w-4" />
+          <span>
+            Cart ({totals.itemCount})
+            {totals.grandTotal > 0 ? ` • ${formatPKR(totals.grandTotal, false)}` : ''}
+          </span>
+        </button>
+      </nav>
+
+      {/* ── Main Split Workspace (stacked on <lg, split side-by-side on lg+) ── */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+        {/* LEFT COLUMN: Barcode Scanner + Active Cart */}
+        <section
+          className={`flex min-w-0 flex-col lg:min-w-[440px] lg:flex-1 lg:border-r lg:border-pos-border ${
+            mobileTab === 'cart' ? 'min-h-0 flex-1' : 'shrink-0'
+          }`}
+        >
+          {/* Auto-focused Barcode / Search Bar (always visible on mobile & desktop) */}
           <form
             onSubmit={(e) => void handleBarcodeSubmit(e)}
-            className="relative border-b border-pos-border bg-pos-panel p-3"
+            className="relative border-b border-pos-border bg-pos-panel p-2.5 sm:p-3"
           >
             <div className="relative flex items-center">
-              <Barcode className="pointer-events-none absolute left-3.5 h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+              <Barcode className="pointer-events-none absolute left-3 h-4 w-4 text-emerald-600 dark:text-emerald-400 sm:left-3.5 sm:h-5 sm:w-5" />
               <input
                 ref={barcodeInputRef}
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Scan barcode or search product name / category... (F2)"
+                placeholder="Scan barcode or search products..."
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full rounded-xl border-2 border-pos-border bg-pos-surface py-3 pl-11 pr-28 text-sm font-semibold text-pos-text placeholder-pos-muted outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                className="w-full rounded-xl border-2 border-pos-border bg-pos-surface py-2.5 pl-9 pr-24 text-sm font-semibold text-pos-text placeholder-pos-muted outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 sm:py-3 sm:pl-11 sm:pr-28"
               />
               {searchInput && (
                 <button
@@ -601,7 +704,7 @@ export const PosTerminal: React.FC = () => {
                     setSearchInput('');
                     focusBarcodeInput();
                   }}
-                  className="absolute right-24 rounded-lg p-1 text-pos-muted hover:bg-pos-hover hover:text-pos-text"
+                  className="absolute right-20 rounded-lg p-1 text-pos-muted hover:bg-pos-hover hover:text-pos-text sm:right-24"
                   aria-label="Clear search"
                 >
                   <X className="h-4 w-4" />
@@ -609,7 +712,7 @@ export const PosTerminal: React.FC = () => {
               )}
               <button
                 type="submit"
-                className="absolute right-2 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400"
+                className="absolute right-1.5 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 sm:right-2 sm:px-3"
               >
                 ADD ↵
               </button>
@@ -633,33 +736,208 @@ export const PosTerminal: React.FC = () => {
                 ) : (
                   <AlertCircle className="h-4 w-4 shrink-0" />
                 )}
-                <span>{lastScan.message}</span>
+                <span className="truncate">{lastScan.message}</span>
               </div>
             )}
           </form>
 
-          {/* Active Cart Items Table */}
+          {/* Cart Body (hidden on mobile Products tab; always shown on lg+) */}
+          <div
+            className={`${
+              mobileTab === 'cart' ? 'flex' : 'hidden'
+            } min-h-0 flex-1 flex-col lg:flex`}
+          >
+          {/* Active Cart Items (Mobile Cards + Tablet/Desktop Table) */}
           <div className="flex-1 overflow-y-auto bg-pos-bg">
             {items.length === 0 ? (
-              <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-pos-border bg-pos-surface text-pos-muted shadow-sm">
-                  <PackageSearch className="h-8 w-8" />
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center sm:p-8">
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-pos-border bg-pos-surface text-pos-muted shadow-sm sm:h-16 sm:w-16">
+                  <PackageSearch className="h-7 w-7 sm:h-8 sm:w-8" />
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-pos-secondary">
                     Ready for Next Customer
                   </h2>
                   <p className="mt-1 max-w-sm text-xs text-pos-muted">
-                    Scan any barcode with your USB scanner, press{' '}
-                    <kbd className="rounded bg-pos-chip px-1.5 py-0.5 font-mono text-pos-text">
-                      F2
-                    </kbd>{' '}
-                    to search, or click a product tile on the right.
+                    Scan any barcode or tap products to add them to the cart.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setMobileTab('products')}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold text-slate-950 lg:hidden"
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                    Browse Products
+                  </button>
                 </div>
               </div>
             ) : (
-              <table className="w-full border-collapse text-left">
+              <>
+                {/* Phone Layout: Touch-Friendly Stacked Cart Cards (< 640px) */}
+                <div className="divide-y divide-pos-border/60 sm:hidden">
+                  {items.map((cartItem, idx) => {
+                    const line = totals.lines[idx];
+                    if (!line) return null;
+                    const isEditingDisc =
+                      editingDiscountProductId === cartItem.product.id;
+
+                    return (
+                      <div key={cartItem.product.id} className="bg-pos-surface p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold leading-snug text-pos-text">
+                              {cartItem.product.name}
+                            </div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-pos-muted">
+                              <span className="font-mono">{cartItem.product.barcode}</span>
+                              <span>• {formatPKR(line.unitPrice, false)}</span>
+                              <span
+                                className={`rounded px-1 py-0.5 font-semibold ${
+                                  cartItem.product.tax_rate > 0
+                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                    : 'bg-pos-chip text-pos-muted'
+                                }`}
+                              >
+                                {cartItem.product.tax_rate > 0
+                                  ? `GST ${cartItem.product.tax_rate}%`
+                                  : 'EXEMPT'}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeItem(cartItem.product.id)}
+                            className="shrink-0 rounded-lg p-1.5 text-pos-muted hover:bg-red-500/15 hover:text-red-500"
+                            aria-label={`Remove ${cartItem.product.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center overflow-hidden rounded-lg border border-pos-border bg-pos-panel">
+                            <button
+                              type="button"
+                              onClick={() => decrementQty(cartItem.product.id)}
+                              className="flex h-9 w-9 items-center justify-center text-pos-secondary active:bg-pos-hover"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="h-4 w-4" />
+                            </button>
+                            <span className="w-9 text-center font-mono text-sm font-bold text-pos-text">
+                              {cartItem.qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const res = incrementQty(cartItem.product.id);
+                                if (!res.added && res.reason === 'out_of_stock') {
+                                  setLastScan({
+                                    code: cartItem.product.barcode,
+                                    status: 'out_of_stock',
+                                    message: `Only ${cartItem.product.stock_qty} unit(s) available in stock.`,
+                                    at: Date.now(),
+                                  });
+                                }
+                              }}
+                              className="flex h-9 w-9 items-center justify-center text-pos-secondary active:bg-pos-hover"
+                              aria-label="Increase quantity"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingDiscountProductId(
+                                isEditingDisc ? null : cartItem.product.id
+                              )
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 font-mono text-xs font-semibold ${
+                              line.itemDiscount > 0
+                                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                : 'bg-pos-panel text-pos-muted'
+                            }`}
+                          >
+                            <Tag className="h-3.5 w-3.5" />
+                            {line.itemDiscount > 0
+                              ? `-${line.itemDiscount.toFixed(0)}`
+                              : 'Disc'}
+                          </button>
+
+                          <div className="text-right">
+                            <div className="font-mono text-sm font-extrabold text-pos-text">
+                              {formatPKR(line.lineTotal)}
+                            </div>
+                            {line.taxAmount > 0 && (
+                              <div className="font-mono text-[10px] text-pos-muted">
+                                Tax {line.taxAmount.toFixed(2)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {isEditingDisc && (
+                          <div className="mt-2.5 flex items-center gap-2 rounded-lg bg-pos-panel p-2 text-xs">
+                            <div className="inline-flex overflow-hidden rounded-lg border border-pos-border bg-pos-surface">
+                              {(['FLAT', 'PERCENT'] as DiscountType[]).map((t) => (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  onClick={() =>
+                                    setItemDiscount(
+                                      cartItem.product.id,
+                                      t,
+                                      cartItem.discountValue
+                                    )
+                                  }
+                                  className={`px-2.5 py-1 font-bold ${
+                                    cartItem.discountType === t
+                                      ? 'bg-amber-500 text-slate-950'
+                                      : 'text-pos-muted'
+                                  }`}
+                                >
+                                  {t === 'FLAT' ? 'Rs.' : '%'}
+                                </button>
+                              ))}
+                            </div>
+                            <input
+                              type="number"
+                              min={0}
+                              max={
+                                cartItem.discountType === 'PERCENT'
+                                  ? 100
+                                  : line.grossAmount
+                              }
+                              step="any"
+                              value={cartItem.discountValue || ''}
+                              onChange={(e) =>
+                                setItemDiscount(
+                                  cartItem.product.id,
+                                  cartItem.discountType,
+                                  Number.parseFloat(e.target.value) || 0
+                                )
+                              }
+                              placeholder="0"
+                              className="min-w-0 flex-1 rounded-lg border border-pos-border bg-pos-surface px-2.5 py-1 text-right font-mono font-bold text-pos-text outline-none focus:border-amber-400"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setEditingDiscountProductId(null)}
+                              className="rounded-lg bg-emerald-500 px-3 py-1 font-bold text-slate-950"
+                            >
+                              Done
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Tablet & Desktop Layout: Dense Cart Table (>= 640px) */}
+                <table className="hidden w-full border-collapse text-left sm:table">
                 <thead className="sticky top-0 z-10 border-b border-pos-border bg-pos-surface text-[11px] font-bold uppercase tracking-wider text-pos-muted">
                   <tr>
                     <th className="px-4 py-2.5">Item</th>
@@ -867,12 +1145,13 @@ export const PosTerminal: React.FC = () => {
                   })}
                 </tbody>
               </table>
+              </>
             )}
           </div>
 
           {/* Cart-Level Discount & Totals Dock */}
-          <div className="border-t border-pos-border bg-pos-surface px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="border-t border-pos-border bg-pos-surface px-3 py-2.5 sm:px-4 sm:py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
               {/* Cart Discount Input */}
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-pos-secondary">
@@ -907,12 +1186,12 @@ export const PosTerminal: React.FC = () => {
                     )
                   }
                   placeholder="0.00"
-                  className="w-24 rounded-lg border border-pos-border bg-pos-panel px-2.5 py-1.5 text-right font-mono font-bold text-pos-text outline-none focus:border-amber-400"
+                  className="w-20 rounded-lg border border-pos-border bg-pos-panel px-2 py-1.5 text-right font-mono font-bold text-pos-text outline-none focus:border-amber-400 sm:w-24 sm:px-2.5"
                 />
               </div>
 
               {/* Compact Summary Stats */}
-              <div className="flex flex-wrap items-center gap-5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                 <div>
                   <span className="text-pos-muted">Items: </span>
                   <span className="font-mono font-bold text-pos-text">
@@ -940,10 +1219,18 @@ export const PosTerminal: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Mobile/Tablet Cart Tab Checkout Dock */}
+          <div className="lg:hidden">{checkoutActionDock}</div>
+          </div>
         </section>
 
-        {/* RIGHT COLUMN: Expanded Quick Product Inventory Grid + Grand Total & Actions */}
-        <aside className="flex w-[49%] min-w-[480px] max-w-[780px] shrink-0 flex-col bg-pos-surface">
+        {/* RIGHT COLUMN: Expanded Quick Product Inventory Grid + Desktop Checkout Dock */}
+        <aside
+          className={`${
+            mobileTab === 'products' ? 'flex min-h-0 flex-1' : 'hidden'
+          } w-full flex-col bg-pos-surface lg:flex lg:w-[49%] lg:min-w-[440px] lg:max-w-[780px] lg:shrink-0`}
+        >
           {/* Category Filter Chips */}
           <div className="flex gap-1.5 overflow-x-auto border-b border-pos-border bg-pos-panel p-2.5">
             {categories.map((cat) => (
@@ -962,8 +1249,8 @@ export const PosTerminal: React.FC = () => {
             ))}
           </div>
 
-          {/* Quick-Pick Product Tiles */}
-          <div className="grid flex-1 auto-rows-max grid-cols-2 gap-2.5 overflow-y-auto p-3 xl:grid-cols-3">
+          {/* Quick-Pick Product Tiles (2 cols phone, 3 cols tablet, 2 cols lg, 3 cols xl) */}
+          <div className="grid flex-1 auto-rows-max grid-cols-2 gap-2 overflow-y-auto p-2.5 sm:grid-cols-3 sm:gap-2.5 sm:p-3 lg:grid-cols-2 xl:grid-cols-3">
             {filteredProducts.map((product) => {
               const outOfStock = product.stock_qty <= 0;
               return (
@@ -971,11 +1258,8 @@ export const PosTerminal: React.FC = () => {
                   key={product.id}
                   type="button"
                   disabled={outOfStock}
-                  onClick={() => {
-                    handleAddProduct(product);
-                    focusBarcodeInput();
-                  }}
-                  className={`flex flex-col justify-between rounded-xl border p-3 text-left transition active:scale-[0.98] ${
+                  onClick={() => handleAddProduct(product)}
+                  className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition active:scale-[0.97] sm:p-3 ${
                     outOfStock
                       ? 'cursor-not-allowed border-pos-border/40 bg-pos-bg/40 opacity-50'
                       : 'border-pos-border bg-pos-panel shadow-sm hover:border-emerald-500/80 hover:bg-pos-hover'
@@ -985,12 +1269,12 @@ export const PosTerminal: React.FC = () => {
                     <div className="line-clamp-2 text-xs font-bold leading-snug text-pos-text">
                       {product.name}
                     </div>
-                    <div className="mt-1 font-mono text-[10px] text-pos-muted">
+                    <div className="mt-1 truncate font-mono text-[10px] text-pos-muted">
                       {product.barcode}
                     </div>
                   </div>
-                  <div className="mt-2.5 flex items-end justify-between gap-1">
-                    <span className="font-mono text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                  <div className="mt-2 flex items-end justify-between gap-1 sm:mt-2.5">
+                    <span className="font-mono text-xs font-extrabold text-emerald-600 dark:text-emerald-400 sm:text-sm">
                       {formatPKR(product.sale_price, false)}
                     </span>
                     <span
@@ -1013,67 +1297,51 @@ export const PosTerminal: React.FC = () => {
             )}
           </div>
 
-          {/* High-Contrast Checkout Action Dock */}
-          <div className="border-t border-pos-border bg-pos-panel p-4">
-            <div className="mb-3 rounded-xl border border-emerald-500/35 bg-pos-surface px-4 py-3 shadow-inner">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-pos-muted">
-                  Grand Total (PKR)
-                </span>
-                <span className="font-mono text-3xl font-black tracking-tight text-emerald-600 dark:text-emerald-400">
-                  {formatPKR(totals.grandTotal)}
-                </span>
-              </div>
-            </div>
-
-            <div className="mb-2.5 grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={handleHoldBill}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2.5 text-xs font-bold text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-300"
-              >
-                <PauseCircle className="h-4 w-4" />
-                <span>Hold (F4)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsHeldModalOpen(true)}
-                className="relative flex items-center justify-center gap-1.5 rounded-xl border border-pos-border bg-pos-surface px-3 py-2.5 text-xs font-bold text-pos-text transition hover:bg-pos-hover"
-              >
-                <PlayCircle className="h-4 w-4 text-sky-500 dark:text-sky-400" />
-                <span>Held ({heldCarts.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  clearCart();
-                  focusBarcodeInput();
-                }}
-                disabled={items.length === 0}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-pos-border bg-pos-surface px-3 py-2.5 text-xs font-bold text-red-600 transition hover:border-red-500/40 hover:bg-red-500/15 disabled:opacity-40 dark:text-red-300"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>Clear</span>
-              </button>
-            </div>
-
+          {/* Mobile/Tablet Sticky Mini Cart Bar while browsing products */}
+          <div className="flex items-center justify-between gap-2 border-t border-pos-border bg-pos-panel px-3 py-2.5 lg:hidden">
             <button
               type="button"
-              onClick={openCheckoutModal}
-              disabled={items.length === 0}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-4 text-base font-black uppercase tracking-wide text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+              onClick={() => setMobileTab('cart')}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
             >
-              <Banknote className="h-5 w-5" />
-              <span>Checkout & Pay (F8)</span>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <ShoppingBag className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-semibold text-pos-muted">
+                  {totals.itemCount} item(s) in cart
+                </div>
+                <div className="truncate font-mono text-sm font-black text-emerald-600 dark:text-emerald-400">
+                  {formatPKR(totals.grandTotal)}
+                </div>
+              </div>
             </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileTab('cart')}
+                className="rounded-xl border border-pos-border bg-pos-surface px-3 py-2.5 text-xs font-bold text-pos-text"
+              >
+                View Cart
+              </button>
+              <button
+                type="button"
+                onClick={openCheckoutModal}
+                disabled={items.length === 0}
+                className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-black uppercase text-slate-950 disabled:opacity-40"
+              >
+                Pay
+              </button>
+            </div>
           </div>
+
+          {/* Desktop High-Contrast Checkout Action Dock */}
+          <div className="hidden lg:block">{checkoutActionDock}</div>
         </aside>
       </div>
 
-      {/* ── Bottom Keyboard Shortcut Bar ─────────────────────────────────── */}
-      <footer className="flex items-center justify-between border-t border-pos-border bg-pos-surface px-4 py-1.5 text-[11px] text-pos-muted">
+      {/* ── Bottom Keyboard Shortcut Bar (Desktop only) ──────────────────── */}
+      <footer className="hidden items-center justify-between border-t border-pos-border bg-pos-surface px-4 py-1.5 text-[11px] text-pos-muted lg:flex">
         <div className="flex flex-wrap items-center gap-4">
           <span>
             <kbd className="mr-1 rounded bg-pos-chip px-1.5 py-0.5 font-mono font-bold text-pos-text">
@@ -1108,22 +1376,23 @@ export const PosTerminal: React.FC = () => {
       {/* ── Checkout / Payment Modal with Numpad & PKR Presets ────────────── */}
       {isCheckoutOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-2.5 backdrop-blur-sm sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="checkout-modal-title"
         >
-          <div className="flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-pos-border bg-pos-surface shadow-2xl">
-            <div className="flex items-center justify-between border-b border-pos-border bg-pos-panel px-6 py-4">
+          <div className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-pos-border bg-pos-surface shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-pos-border bg-pos-panel px-4 py-3 sm:px-6 sm:py-4">
               <div>
                 <h2
                   id="checkout-modal-title"
-                  className="text-lg font-extrabold text-pos-text"
+                  className="text-base font-extrabold text-pos-text sm:text-lg"
                 >
                   Complete Payment
                 </h2>
-                <p className="text-xs text-pos-muted">
-                  {totals.itemCount} item(s) • Atomic SQLite transaction with auto stock decrement
+                <p className="text-[11px] text-pos-muted sm:text-xs">
+                  {totals.itemCount} item(s) •{' '}
+                  {isWebDemo ? 'Saved in browser storage' : 'Atomic SQLite transaction'}
                 </p>
               </div>
               <button
@@ -1139,7 +1408,7 @@ export const PosTerminal: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid gap-5 p-6 md:grid-cols-2">
+            <div className="grid gap-4 overflow-y-auto p-4 sm:gap-5 sm:p-6 md:grid-cols-2">
               {/* Left: Payment Method + Totals + PKR Quick Presets */}
               <div className="flex flex-col justify-between gap-4">
                 <div>
@@ -1282,7 +1551,7 @@ export const PosTerminal: React.FC = () => {
                 </div>
 
                 {/* Fast Touch Numpad */}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   {['7', '8', '9', '4', '5', '6', '1', '2', '3', '0', '00', '.'].map(
                     (key) => (
                       <button
@@ -1290,7 +1559,7 @@ export const PosTerminal: React.FC = () => {
                         type="button"
                         disabled={paymentMethod !== 'CASH'}
                         onClick={() => handleNumpadKey(key)}
-                        className="rounded-xl border border-pos-border bg-pos-panel py-3.5 font-mono text-lg font-extrabold text-pos-text transition hover:bg-pos-hover active:scale-[0.97] disabled:opacity-40"
+                        className="rounded-xl border border-pos-border bg-pos-panel py-2.5 font-mono text-base font-extrabold text-pos-text transition hover:bg-pos-hover active:scale-[0.97] disabled:opacity-40 sm:py-3.5 sm:text-lg"
                       >
                         {key}
                       </button>
@@ -1366,7 +1635,7 @@ export const PosTerminal: React.FC = () => {
                 heldCarts.map((held) => (
                   <div
                     key={held.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-pos-border bg-pos-panel p-3.5"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-pos-border bg-pos-panel p-3.5"
                   >
                     <div>
                       <div className="text-sm font-bold text-pos-text">

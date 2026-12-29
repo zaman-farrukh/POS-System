@@ -3,7 +3,7 @@ import { PosTerminal } from '@/components/PosTerminal';
 
 export const App: React.FC = () => {
   return (
-    <main className="h-screen w-screen overflow-hidden bg-pos-bg text-pos-text">
+    <main className="h-[100dvh] w-full overflow-hidden bg-pos-bg text-pos-text">
       <PosTerminal />
     </main>
   );
