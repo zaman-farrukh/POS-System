@@ -35,6 +35,7 @@ import {
 import { useCartStore } from '@/store/useCartStore';
 import { ReceiptPreviewModal } from '@/components/ReceiptPreviewModal';
 import { InventoryManager } from '@/components/InventoryManager';
+import { InventoryPasswordGate } from '@/components/InventoryPasswordGate';
 import { roundCurrency } from '@/utils/calculations';
 import { formatPKR, formatTimeOnly } from '@/utils/format';
 import brandLogo from '../../Images/logo.jpeg';
@@ -122,6 +123,7 @@ export const PosTerminal: React.FC = () => {
 
   // Local UI state
   const [activeView, setActiveView] = useState<'billing' | 'inventory'>('billing');
+  const [isInventoryUnlocked, setIsInventoryUnlocked] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = window.localStorage.getItem('pos-theme');
@@ -603,6 +605,7 @@ export const PosTerminal: React.FC = () => {
             type="button"
             onClick={() => {
               setActiveView('billing');
+              setIsInventoryUnlocked(false);
               void refreshSystemData();
             }}
             className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
@@ -678,13 +681,24 @@ export const PosTerminal: React.FC = () => {
         </div>
       </header>
 
-      {/* ── Main View Area: Inventory vs Billing ─────────────────────────── */}
+      {/* ── Main View Area: Inventory (Protected) vs Billing ────────────── */}
       {activeView === 'inventory' ? (
-        <InventoryManager
-          onCatalogChanged={() => {
-            void refreshSystemData();
-          }}
-        />
+        isInventoryUnlocked ? (
+          <InventoryManager
+            onCatalogChanged={() => {
+              void refreshSystemData();
+            }}
+            onLock={() => setIsInventoryUnlocked(false)}
+          />
+        ) : (
+          <InventoryPasswordGate
+            onUnlocked={() => setIsInventoryUnlocked(true)}
+            onCancel={() => {
+              setActiveView('billing');
+              setIsInventoryUnlocked(false);
+            }}
+          />
+        )
       ) : (
         <>
       {/* ── Mobile & Portrait Tablet Tab Switcher (< 1024px) ─────────────── */}

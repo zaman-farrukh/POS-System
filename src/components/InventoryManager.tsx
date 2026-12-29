@@ -9,6 +9,8 @@ import {
   Download,
   Edit3,
   FileSpreadsheet,
+  KeyRound,
+  Lock,
   Package,
   PackagePlus,
   Plus,
@@ -26,6 +28,7 @@ import {
   type ParsedCsvRow,
 } from '@/utils/csv';
 import { formatPKR } from '@/utils/format';
+import { updateInventoryPassword } from '@/utils/inventoryAuth';
 import type { BulkImportResult, CsvImportRowInput, Product } from '@/types/pos';
 
 type StatusFilter = 'ALL' | 'ACTIVE' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'INACTIVE';
@@ -34,6 +37,7 @@ type StockMode = 'ADD' | 'REMOVE' | 'SET';
 
 interface InventoryManagerProps {
   onCatalogChanged: () => void;
+  onLock: () => void;
 }
 
 interface ProductFormState {
@@ -62,6 +66,7 @@ const LOW_STOCK_THRESHOLD = 10;
 
 export const InventoryManager: React.FC<InventoryManagerProps> = ({
   onCatalogChanged,
+  onLock,
 }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +102,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   const [importResult, setImportResult] = useState<BulkImportResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Change password modal state
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmPwd, setConfirmPwd] = useState('');
+  const [pwdError, setPwdError] = useState<string | null>(null);
+  const [savingPwd, setSavingPwd] = useState(false);
+
   const loadProducts = useCallback(async () => {
     setLoading(true);
     try {
@@ -128,13 +141,14 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (isProductModalOpen) setIsProductModalOpen(false);
+      if (isPasswordModalOpen) setIsPasswordModalOpen(false);
+      else if (isProductModalOpen) setIsProductModalOpen(false);
       else if (stockTarget) setStockTarget(null);
       else if (isImportOpen) setIsImportOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isImportOpen, isProductModalOpen, stockTarget]);
+  }, [isImportOpen, isPasswordModalOpen, isProductModalOpen, stockTarget]);
 
   const existingCategories = useMemo(
     () => Array.from(new Set(products.map((p) => p.category))).sort(),
@@ -431,6 +445,33 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError(null);
+    if (newPwd !== confirmPwd) {
+      setPwdError('New passwords do not match.');
+      return;
+    }
+    setSavingPwd(true);
+    try {
+      await updateInventoryPassword(currentPwd, newPwd);
+      setIsPasswordModalOpen(false);
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmPwd('');
+      setToast({
+        type: 'success',
+        message: 'Inventory password updated successfully.',
+      });
+    } catch (err) {
+      setPwdError(
+        err instanceof Error ? err.message : 'Failed to update password.'
+      );
+    } finally {
+      setSavingPwd(false);
+    }
+  };
+
   const filterOptions: Array<{ key: StatusFilter; label: string; count: number }> = [
     { key: 'ALL', label: 'All', count: stats.totalCount },
     { key: 'ACTIVE', label: 'Active', count: stats.activeCount },
@@ -577,6 +618,30 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span className="hidden sm:inline">Refresh</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCurrentPwd('');
+                  setNewPwd('');
+                  setConfirmPwd('');
+                  setPwdError(null);
+                  setIsPasswordModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-pos-border bg-pos-panel px-3 py-2 text-xs font-bold text-pos-text transition hover:bg-pos-hover"
+                title="Change inventory password"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-amber-500" />
+                <span className="hidden xl:inline">Password</span>
+              </button>
+              <button
+                type="button"
+                onClick={onLock}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-300"
+                title="Lock inventory now"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Lock</span>
               </button>
               <button
                 type="button"
@@ -1460,6 +1525,103 @@ export const InventoryManager: React.FC<InventoryManagerProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ── Change Password Modal ────────────────────────────────────────── */}
+      {isPasswordModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => void handleChangePassword(e)}
+            className="w-full max-w-sm overflow-hidden rounded-2xl border border-pos-border bg-pos-surface shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-pos-border bg-pos-panel px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-amber-500" />
+                <h2 className="text-base font-extrabold text-pos-text">
+                  Change Password
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="rounded-lg p-1.5 text-pos-muted hover:bg-pos-hover hover:text-pos-text"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-5 text-sm">
+              {pwdError && (
+                <div className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-700 dark:text-red-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{pwdError}</span>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-pos-secondary">
+                  Current Password
+                </label>
+                <input
+                  required
+                  type="password"
+                  value={currentPwd}
+                  onChange={(e) => setCurrentPwd(e.target.value)}
+                  className="w-full rounded-xl border border-pos-border bg-pos-panel px-3 py-2.5 text-sm text-pos-text outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-pos-secondary">
+                  New Password (min 6 chars)
+                </label>
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  value={newPwd}
+                  onChange={(e) => setNewPwd(e.target.value)}
+                  className="w-full rounded-xl border border-pos-border bg-pos-panel px-3 py-2.5 text-sm text-pos-text outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-pos-secondary">
+                  Confirm New Password
+                </label>
+                <input
+                  required
+                  type="password"
+                  minLength={6}
+                  value={confirmPwd}
+                  onChange={(e) => setConfirmPwd(e.target.value)}
+                  className="w-full rounded-xl border border-pos-border bg-pos-panel px-3 py-2.5 text-sm text-pos-text outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-pos-border bg-pos-panel px-5 py-3.5">
+              <button
+                type="button"
+                onClick={() => setIsPasswordModalOpen(false)}
+                className="rounded-xl border border-pos-border bg-pos-surface px-4 py-2 text-xs font-bold text-pos-text hover:bg-pos-hover"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPwd}
+                className="rounded-xl bg-emerald-500 px-5 py-2 text-xs font-black text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+              >
+                {savingPwd ? 'Saving...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
