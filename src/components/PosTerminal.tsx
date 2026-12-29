@@ -129,6 +129,7 @@ export const PosTerminal: React.FC = () => {
   const [searchInput, setSearchInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isWebDemo, setIsWebDemo] = useState(false);
   const [printerStatus, setPrinterStatus] = useState<PrinterStatus | null>(null);
   const [clock, setClock] = useState(() =>
     new Date().toLocaleTimeString('en-PK', {
@@ -165,15 +166,17 @@ export const PosTerminal: React.FC = () => {
 
   const refreshSystemData = useCallback(async () => {
     try {
-      const [productsList, syncCount, status] = await Promise.all([
+      const [productsList, syncCount, status, appInfo] = await Promise.all([
         window.posAPI.products.list(),
         window.posAPI.sales.getPendingSyncCount(),
         window.posAPI.printer.getStatus(),
+        window.posAPI.system.getAppInfo(),
       ]);
       setCatalog(productsList);
       syncProductStock(productsList);
       setPendingSyncCount(syncCount);
       setPrinterStatus(status);
+      setIsWebDemo(appInfo.platform === 'web');
     } catch (err) {
       setLastScan({
         code: 'DB',
@@ -528,7 +531,9 @@ export const PosTerminal: React.FC = () => {
         <div className="flex items-center gap-2 text-xs">
           <div className="flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">
             <Database className="h-3.5 w-3.5" />
-            <span className="font-semibold">SQLite Offline-Ready</span>
+            <span className="font-semibold">
+              {isWebDemo ? 'Web Demo (Browser Storage)' : 'SQLite Offline-Ready'}
+            </span>
             {pendingSyncCount > 0 && (
               <span className="ml-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
                 {pendingSyncCount} Pending Sync
