@@ -1,0 +1,7 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
+# Netlify hosts the browser demo only, so use the web build, which leaves out
+# the Electron main and preload bundles. `npm run build` stays the desktop build.
+[build]
+  command = "npm run build:web"
+  publish = "dist"
