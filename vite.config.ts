@@ -10,6 +10,7 @@ import electron from 'vite-plugin-electron/simple';
  *   modules like `better-sqlite3` and sandboxed `contextBridge` load cleanly.
  */
 export default defineConfig({
+  base: './',
   plugins: [
     react(),
     electron({

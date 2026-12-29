@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
  * Excludes `vite-plugin-electron` so the React POS demo builds cleanly into `dist/`.
  */
 export default defineConfig({
+  base: './',
   plugins: [react()],
   resolve: {
     alias: {

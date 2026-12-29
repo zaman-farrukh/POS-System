@@ -1117,6 +1117,11 @@ function createWindow(): void {
     mainWindow?.show();
   });
 
+  mainWindow.webContents.on('did-fail-load', (_event, code, desc, url) => {
+    console.error(`[MAIN] Renderer failed to load (${code}): ${desc} (${url})`);
+    mainWindow?.show();
+  });
+
   const devServerUrl = process.env['VITE_DEV_SERVER_URL'];
   if (devServerUrl) {
     void mainWindow.loadURL(devServerUrl);
