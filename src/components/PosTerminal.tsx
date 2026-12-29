@@ -9,6 +9,7 @@ import {
   AlertCircle,
   Banknote,
   Barcode,
+  Boxes,
   CheckCircle2,
   CreditCard,
   Database,
@@ -33,6 +34,7 @@ import {
 } from 'lucide-react';
 import { useCartStore } from '@/store/useCartStore';
 import { ReceiptPreviewModal } from '@/components/ReceiptPreviewModal';
+import { InventoryManager } from '@/components/InventoryManager';
 import { roundCurrency } from '@/utils/calculations';
 import { formatPKR, formatTimeOnly } from '@/utils/format';
 import brandLogo from '../../Images/logo.jpeg';
@@ -119,6 +121,7 @@ export const PosTerminal: React.FC = () => {
   const totals = getTotals();
 
   // Local UI state
+  const [activeView, setActiveView] = useState<'billing' | 'inventory'>('billing');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = window.localStorage.getItem('pos-theme');
@@ -359,9 +362,11 @@ export const PosTerminal: React.FC = () => {
     }
   }, [focusBarcodeInput, heldCarts.length, holdCurrentCart, items.length, setLastScan]);
 
-  // Global POS keyboard shortcuts: F2, F4, F8, Esc
+  // Global POS keyboard shortcuts: F2, F4, F8, Esc (active in Billing view)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (activeView !== 'billing') return;
+
       if (event.key === 'F2') {
         event.preventDefault();
         if (!isCheckoutOpen && !completedReceipt) {
@@ -421,6 +426,7 @@ export const PosTerminal: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    activeView,
     completedReceipt,
     editingDiscountProductId,
     focusBarcodeInput,
@@ -588,6 +594,40 @@ export const PosTerminal: React.FC = () => {
           </div>
         </div>
 
+        {/* Integrated Module Switcher (Billing | Inventory) */}
+        <nav
+          aria-label="Primary POS modules"
+          className="flex shrink-0 items-center gap-1 rounded-xl border border-pos-border bg-pos-panel p-1"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('billing');
+              void refreshSystemData();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+              activeView === 'billing'
+                ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                : 'text-pos-secondary hover:bg-pos-hover hover:text-pos-text'
+            }`}
+          >
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">Billing</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveView('inventory')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+              activeView === 'inventory'
+                ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                : 'text-pos-secondary hover:bg-pos-hover hover:text-pos-text'
+            }`}
+          >
+            <Boxes className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">Inventory</span>
+          </button>
+        </nav>
+
         {/* Hardware, Sync & Theme Controls */}
         <div className="flex shrink-0 items-center gap-1.5 text-xs sm:gap-2">
           <div className="flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1.5 text-emerald-700 dark:text-emerald-300 sm:gap-1.5 sm:px-2.5">
@@ -638,6 +678,15 @@ export const PosTerminal: React.FC = () => {
         </div>
       </header>
 
+      {/* ── Main View Area: Inventory vs Billing ─────────────────────────── */}
+      {activeView === 'inventory' ? (
+        <InventoryManager
+          onCatalogChanged={() => {
+            void refreshSystemData();
+          }}
+        />
+      ) : (
+        <>
       {/* ── Mobile & Portrait Tablet Tab Switcher (< 1024px) ─────────────── */}
       <nav
         aria-label="POS workspace tabs"
@@ -1687,6 +1736,8 @@ export const PosTerminal: React.FC = () => {
           focusBarcodeInput();
         }}
       />
+        </>
+      )}
     </div>
   );
 };

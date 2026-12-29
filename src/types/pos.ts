@@ -29,6 +29,42 @@ export interface Product {
   is_active: boolean;
 }
 
+export interface CreateProductPayload {
+  barcode: string;
+  name: string;
+  category: string;
+  cost_price: number;
+  sale_price: number;
+  tax_rate: number;
+  stock_qty: number;
+  is_active?: boolean;
+}
+
+export interface UpdateProductPayload extends CreateProductPayload {
+  id: number;
+}
+
+export interface AdjustStockPayload {
+  id: number;
+  delta: number; // Positive to add stock, negative to deduct
+}
+
+export interface CsvImportRowInput {
+  barcode: string;
+  name: string;
+  category: string;
+  cost_price: number;
+  sale_price: number;
+  tax_rate: number;
+  stock_qty: number;
+}
+
+export interface BulkImportResult {
+  inserted: number;
+  skippedDuplicates: number;
+  errors: string[];
+}
+
 export interface CartItem {
   product: Product;
   qty: number;
@@ -173,7 +209,13 @@ export interface AppInfo {
 export interface PosAPI {
   products: {
     list: (query?: string) => Promise<Product[]>;
+    listAll: (query?: string) => Promise<Product[]>;
     getByBarcode: (barcode: string) => Promise<Product | null>;
+    create: (payload: CreateProductPayload) => Promise<Product>;
+    update: (payload: UpdateProductPayload) => Promise<Product>;
+    adjustStock: (payload: AdjustStockPayload) => Promise<Product>;
+    setActive: (id: number, isActive: boolean) => Promise<Product>;
+    bulkImport: (rows: CsvImportRowInput[]) => Promise<BulkImportResult>;
   };
   sales: {
     create: (payload: CreateSalePayload) => Promise<CompletedSaleReceipt>;

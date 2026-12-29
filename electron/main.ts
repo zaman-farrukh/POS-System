@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
-import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, like, ne, or, sql } from 'drizzle-orm';
 import { initDatabase, type DatabaseContext } from './db';
 import {
   PAYMENT_METHOD_ENUM,
@@ -12,13 +12,18 @@ import {
 import { printerService } from './services/printer.service';
 import { calculateCartTotals, roundCurrency } from '../src/utils/calculations';
 import type {
+  AdjustStockPayload,
+  BulkImportResult,
   CartItem,
   CompletedSaleReceipt,
+  CreateProductPayload,
   CreateSalePayload,
+  CsvImportRowInput,
   DiscountType,
   PaymentMethod,
   Product,
   SaleRecord,
+  UpdateProductPayload,
 } from '../src/types/pos';
 
 // Store metadata placeholder — move to a `store_settings` SQLite table in a future iteration
@@ -93,6 +98,37 @@ function generateInvoiceNumber(sqlite: DatabaseContext['sqlite']): string {
   return `${prefix}${String(nextSeq).padStart(4, '0')}`;
 }
 
+function validateProductFields(input: CreateProductPayload) {
+  const barcode = typeof input.barcode === 'string' ? input.barcode.trim() : '';
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const category =
+    typeof input.category === 'string' && input.category.trim()
+      ? input.category.trim()
+      : 'General';
+  const cost_price = roundCurrency(Number(input.cost_price ?? 0));
+  const sale_price = roundCurrency(Number(input.sale_price));
+  const tax_rate = roundCurrency(Number(input.tax_rate ?? 0));
+  const stock_qty = Math.floor(Number(input.stock_qty ?? 0));
+  const is_active = input.is_active !== false;
+
+  if (!barcode) throw new Error('Barcode is required.');
+  if (!name) throw new Error('Product name is required.');
+  if (!Number.isFinite(cost_price) || cost_price < 0) {
+    throw new Error('Cost price must be 0 or greater.');
+  }
+  if (!Number.isFinite(sale_price) || sale_price <= 0) {
+    throw new Error('Sale price must be greater than 0.');
+  }
+  if (!Number.isFinite(tax_rate) || tax_rate < 0 || tax_rate > 100) {
+    throw new Error('Tax rate must be between 0% and 100%.');
+  }
+  if (!Number.isFinite(stock_qty) || stock_qty < 0) {
+    throw new Error('Stock quantity must be 0 or greater.');
+  }
+
+  return { barcode, name, category, cost_price, sale_price, tax_rate, stock_qty, is_active };
+}
+
 function registerIpcHandlers(): void {
   // ── Products ────────────────────────────────────────────────────────────────
   ipcMain.handle('products:list', (_event, query?: string): Product[] => {
@@ -130,6 +166,30 @@ function registerIpcHandlers(): void {
     return rows.map(mapProduct);
   });
 
+  ipcMain.handle('products:listAll', (_event, query?: string): Product[] => {
+    const { db } = getDb();
+    const trimmed = typeof query === 'string' ? query.trim() : '';
+
+    if (!trimmed) {
+      return db.select().from(products).orderBy(products.name).all().map(mapProduct);
+    }
+
+    const pattern = `%${trimmed}%`;
+    return db
+      .select()
+      .from(products)
+      .where(
+        or(
+          like(products.name, pattern),
+          like(products.barcode, pattern),
+          like(products.category, pattern)
+        )
+      )
+      .orderBy(products.name)
+      .all()
+      .map(mapProduct);
+  });
+
   ipcMain.handle(
     'products:getByBarcode',
     (_event, barcode: string): Product | null => {
@@ -144,6 +204,171 @@ function registerIpcHandlers(): void {
         .get();
 
       return row ? mapProduct(row) : null;
+    }
+  );
+
+  ipcMain.handle(
+    'products:create',
+    (_event, payload: CreateProductPayload): Product => {
+      const { db } = getDb();
+      const clean = validateProductFields(payload);
+
+      const existing = db
+        .select({ id: products.id })
+        .from(products)
+        .where(eq(products.barcode, clean.barcode))
+        .get();
+
+      if (existing) {
+        throw new Error(`Barcode "${clean.barcode}" already exists in inventory.`);
+      }
+
+      const inserted = db.insert(products).values(clean).returning().get();
+      if (!inserted) {
+        throw new Error('Failed to insert new product.');
+      }
+      return mapProduct(inserted);
+    }
+  );
+
+  ipcMain.handle(
+    'products:update',
+    (_event, payload: UpdateProductPayload): Product => {
+      const { db } = getDb();
+      const id = Number(payload.id);
+      if (!Number.isFinite(id) || id <= 0) {
+        throw new Error('Invalid product ID.');
+      }
+
+      const clean = validateProductFields(payload);
+
+      const target = db
+        .select({ id: products.id })
+        .from(products)
+        .where(eq(products.id, id))
+        .get();
+      if (!target) {
+        throw new Error('Product not found.');
+      }
+
+      const conflict = db
+        .select({ id: products.id })
+        .from(products)
+        .where(and(eq(products.barcode, clean.barcode), ne(products.id, id)))
+        .get();
+      if (conflict) {
+        throw new Error(
+          `Another product already uses barcode "${clean.barcode}".`
+        );
+      }
+
+      const updated = db
+        .update(products)
+        .set(clean)
+        .where(eq(products.id, id))
+        .returning()
+        .get();
+      if (!updated) {
+        throw new Error('Failed to update product.');
+      }
+      return mapProduct(updated);
+    }
+  );
+
+  ipcMain.handle(
+    'products:adjustStock',
+    (_event, payload: AdjustStockPayload): Product => {
+      const { db, sqlite } = getDb();
+      const id = Number(payload.id);
+      const delta = Math.trunc(Number(payload.delta));
+      if (!Number.isFinite(id) || id <= 0) {
+        throw new Error('Invalid product ID.');
+      }
+      if (!Number.isFinite(delta) || delta === 0) {
+        throw new Error('Stock adjustment quantity must be non-zero.');
+      }
+
+      const tx = sqlite.transaction((): Product => {
+        const current = db
+          .select()
+          .from(products)
+          .where(eq(products.id, id))
+          .get();
+        if (!current) throw new Error('Product not found.');
+
+        const nextQty = current.stock_qty + delta;
+        if (nextQty < 0) {
+          throw new Error(
+            `Cannot deduct ${Math.abs(delta)} unit(s) — only ${current.stock_qty} available.`
+          );
+        }
+
+        const updated = db
+          .update(products)
+          .set({ stock_qty: nextQty })
+          .where(eq(products.id, id))
+          .returning()
+          .get();
+        if (!updated) throw new Error('Failed to adjust stock.');
+        return mapProduct(updated);
+      });
+
+      return tx();
+    }
+  );
+
+  ipcMain.handle(
+    'products:setActive',
+    (_event, id: number, isActive: boolean): Product => {
+      const { db } = getDb();
+      const updated = db
+        .update(products)
+        .set({ is_active: Boolean(isActive) })
+        .where(eq(products.id, Number(id)))
+        .returning()
+        .get();
+      if (!updated) throw new Error('Product not found.');
+      return mapProduct(updated);
+    }
+  );
+
+  ipcMain.handle(
+    'products:bulkImport',
+    (_event, rows: CsvImportRowInput[]): BulkImportResult => {
+      const { db, sqlite } = getDb();
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new Error('No product rows provided for import.');
+      }
+
+      const tx = sqlite.transaction((): BulkImportResult => {
+        let inserted = 0;
+        let skippedDuplicates = 0;
+        const errors: string[] = [];
+
+        rows.forEach((raw, idx) => {
+          try {
+            const clean = validateProductFields({ ...raw, is_active: true });
+            const res = db
+              .insert(products)
+              .values(clean)
+              .onConflictDoNothing({ target: products.barcode })
+              .run();
+            if (res.changes > 0) {
+              inserted += 1;
+            } else {
+              skippedDuplicates += 1;
+            }
+          } catch (err) {
+            errors.push(
+              `Row ${idx + 1}: ${err instanceof Error ? err.message : 'Invalid row'}`
+            );
+          }
+        });
+
+        return { inserted, skippedDuplicates, errors };
+      });
+
+      return tx();
     }
   );
 
