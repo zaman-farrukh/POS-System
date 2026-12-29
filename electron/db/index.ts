@@ -60,6 +60,47 @@ CREATE TABLE IF NOT EXISTS sale_items (
 
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_product_id ON sale_items (product_id);
+
+CREATE TABLE IF NOT EXISTS sale_returns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  return_number TEXT NOT NULL UNIQUE,
+  sale_id INTEGER NOT NULL REFERENCES sales (id) ON DELETE RESTRICT,
+  invoice_number TEXT NOT NULL,
+  reason TEXT NOT NULL DEFAULT 'Customer Return',
+  refund_method TEXT NOT NULL CHECK (refund_method IN ('CASH', 'CARD', 'JAZZCASH', 'EASYPAISA', 'RAAST')),
+  refund_total REAL NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_sale_returns_sale_id ON sale_returns (sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_returns_created_at ON sale_returns (created_at);
+
+CREATE TABLE IF NOT EXISTS sale_return_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  return_id INTEGER NOT NULL REFERENCES sale_returns (id) ON DELETE CASCADE,
+  sale_item_id INTEGER NOT NULL REFERENCES sale_items (id) ON DELETE RESTRICT,
+  product_id INTEGER NOT NULL REFERENCES products (id) ON DELETE RESTRICT,
+  qty INTEGER NOT NULL CHECK (qty > 0),
+  refund_amount REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sale_return_items_return_id ON sale_return_items (return_id);
+CREATE INDEX IF NOT EXISTS idx_sale_return_items_sale_item_id ON sale_return_items (sale_item_id);
+
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  opened_at TEXT NOT NULL,
+  closed_at TEXT,
+  opening_cash REAL NOT NULL DEFAULT 0,
+  closing_cash_expected REAL,
+  closing_cash_actual REAL,
+  cash_difference REAL,
+  opened_by TEXT NOT NULL DEFAULT 'Default Cashier',
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'CLOSED'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_shifts_status ON shifts (status);
 `;
 
 /**

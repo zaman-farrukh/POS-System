@@ -14,6 +14,7 @@ import {
   CreditCard,
   Database,
   Delete,
+  FileBarChart2,
   LayoutGrid,
   Minus,
   Moon,
@@ -36,6 +37,7 @@ import { useCartStore } from '@/store/useCartStore';
 import { ReceiptPreviewModal } from '@/components/ReceiptPreviewModal';
 import { InventoryManager } from '@/components/InventoryManager';
 import { InventoryPasswordGate } from '@/components/InventoryPasswordGate';
+import { HistoryAndReports } from '@/components/HistoryAndReports';
 import { roundCurrency } from '@/utils/calculations';
 import { formatPKR, formatTimeOnly } from '@/utils/format';
 import brandLogo from '../../Images/logo.jpeg';
@@ -122,7 +124,7 @@ export const PosTerminal: React.FC = () => {
   const totals = getTotals();
 
   // Local UI state
-  const [activeView, setActiveView] = useState<'billing' | 'inventory'>('billing');
+  const [activeView, setActiveView] = useState<'billing' | 'history' | 'inventory'>('billing');
   const [isInventoryUnlocked, setIsInventoryUnlocked] = useState(false);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -596,7 +598,7 @@ export const PosTerminal: React.FC = () => {
           </div>
         </div>
 
-        {/* Integrated Module Switcher (Billing | Inventory) */}
+        {/* Integrated Module Switcher (Billing | History | Inventory) */}
         <nav
           aria-label="Primary POS modules"
           className="flex shrink-0 items-center gap-1 rounded-xl border border-pos-border bg-pos-panel p-1"
@@ -616,6 +618,21 @@ export const PosTerminal: React.FC = () => {
           >
             <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">Billing</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView('history');
+              setIsInventoryUnlocked(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3.5 ${
+              activeView === 'history'
+                ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                : 'text-pos-secondary hover:bg-pos-hover hover:text-pos-text'
+            }`}
+          >
+            <FileBarChart2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden sm:inline">History</span>
           </button>
           <button
             type="button"
@@ -681,8 +698,15 @@ export const PosTerminal: React.FC = () => {
         </div>
       </header>
 
-      {/* ── Main View Area: Inventory (Protected) vs Billing ────────────── */}
-      {activeView === 'inventory' ? (
+      {/* ── Main View Area: History / Inventory (Protected) / Billing ────── */}
+      {activeView === 'history' ? (
+        <HistoryAndReports
+          cashierName={activeCashier.name}
+          onInventoryRestored={() => {
+            void refreshSystemData();
+          }}
+        />
+      ) : activeView === 'inventory' ? (
         isInventoryUnlocked ? (
           <InventoryManager
             onCatalogChanged={() => {

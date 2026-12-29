@@ -107,3 +107,73 @@ export type NewSaleRow = typeof sales.$inferInsert;
 
 export type SaleItemRow = typeof saleItems.$inferSelect;
 export type NewSaleItemRow = typeof saleItems.$inferInsert;
+
+export const SHIFT_STATUS_ENUM = ['OPEN', 'CLOSED'] as const;
+
+export const saleReturns = sqliteTable(
+  'sale_returns',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    return_number: text('return_number').notNull().unique(),
+    sale_id: integer('sale_id')
+      .notNull()
+      .references(() => sales.id, { onDelete: 'restrict' }),
+    invoice_number: text('invoice_number').notNull(),
+    reason: text('reason').notNull().default('Customer Return'),
+    refund_method: text('refund_method', {
+      enum: PAYMENT_METHOD_ENUM,
+    }).notNull(),
+    refund_total: real('refund_total').notNull(),
+    created_at: text('created_at')
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  },
+  (table) => [
+    index('idx_sale_returns_sale_id').on(table.sale_id),
+    index('idx_sale_returns_created_at').on(table.created_at),
+  ]
+);
+
+export const saleReturnItems = sqliteTable(
+  'sale_return_items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    return_id: integer('return_id')
+      .notNull()
+      .references(() => saleReturns.id, { onDelete: 'cascade' }),
+    sale_item_id: integer('sale_item_id')
+      .notNull()
+      .references(() => saleItems.id, { onDelete: 'restrict' }),
+    product_id: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'restrict' }),
+    qty: integer('qty').notNull(),
+    refund_amount: real('refund_amount').notNull(),
+  },
+  (table) => [
+    index('idx_sale_return_items_return_id').on(table.return_id),
+    index('idx_sale_return_items_sale_item_id').on(table.sale_item_id),
+  ]
+);
+
+export const shifts = sqliteTable(
+  'shifts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    opened_at: text('opened_at').notNull(),
+    closed_at: text('closed_at'),
+    opening_cash: real('opening_cash').notNull().default(0),
+    closing_cash_expected: real('closing_cash_expected'),
+    closing_cash_actual: real('closing_cash_actual'),
+    cash_difference: real('cash_difference'),
+    opened_by: text('opened_by').notNull().default('Default Cashier'),
+    notes: text('notes'),
+    status: text('status', { enum: SHIFT_STATUS_ENUM })
+      .notNull()
+      .default('OPEN'),
+  },
+  (table) => [index('idx_shifts_status').on(table.status)]
+);
+
+export type SaleReturnRow = typeof saleReturns.$inferSelect;
+export type ShiftRow = typeof shifts.$inferSelect;

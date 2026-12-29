@@ -198,6 +198,88 @@ export interface PrinterStatus {
   paperWidthMm: 80;
 }
 
+export interface SaleSummaryRecord extends SaleRecord {
+  refunded_total: number;
+  return_status: 'NONE' | 'PARTIAL' | 'FULL';
+}
+
+export interface SalesHistoryFilters {
+  query?: string;
+  payment_method?: PaymentMethod | 'ALL';
+  date_from?: string; // YYYY-MM-DD (inclusive local date)
+  date_to?: string; // YYYY-MM-DD (inclusive local date)
+  limit?: number;
+}
+
+export interface ReturnItemInput {
+  sale_item_id: number;
+  qty: number;
+}
+
+export interface CreateReturnPayload {
+  sale_id: number;
+  reason: string;
+  refund_method: PaymentMethod;
+  items: ReturnItemInput[];
+}
+
+export interface SaleReturnItemRecord {
+  id: number;
+  return_id: number;
+  sale_item_id: number;
+  product_id: number;
+  qty: number;
+  refund_amount: number;
+}
+
+export interface SaleReturnRecord {
+  id: number;
+  return_number: string;
+  sale_id: number;
+  invoice_number: string;
+  reason: string;
+  refund_method: PaymentMethod;
+  refund_total: number;
+  created_at: string;
+  items: SaleReturnItemRecord[];
+}
+
+export type ShiftStatus = 'OPEN' | 'CLOSED';
+
+export interface ShiftRecord {
+  id: number;
+  opened_at: string;
+  closed_at: string | null;
+  opening_cash: number;
+  closing_cash_expected: number | null;
+  closing_cash_actual: number | null;
+  cash_difference: number | null;
+  opened_by: string;
+  notes: string | null;
+  status: ShiftStatus;
+}
+
+export interface PaymentMethodTotal {
+  method: PaymentMethod;
+  sales_total: number;
+  returns_total: number;
+  net_total: number;
+  invoice_count: number;
+}
+
+export interface ZReportSummary {
+  date: string; // YYYY-MM-DD
+  invoice_count: number;
+  return_count: number;
+  gross_sales: number;
+  discount_total: number;
+  tax_total: number;
+  refunds_total: number;
+  net_sales: number;
+  by_payment_method: PaymentMethodTotal[];
+  net_cash_sales: number;
+}
+
 export interface AppInfo {
   appVersion: string;
   dbPath: string;
@@ -220,8 +302,20 @@ export interface PosAPI {
   sales: {
     create: (payload: CreateSalePayload) => Promise<CompletedSaleReceipt>;
     getRecent: (limit?: number) => Promise<SaleRecord[]>;
+    search: (filters?: SalesHistoryFilters) => Promise<SaleSummaryRecord[]>;
     getById: (id: number) => Promise<CompletedSaleReceipt | null>;
     getPendingSyncCount: () => Promise<number>;
+    createReturn: (payload: CreateReturnPayload) => Promise<SaleReturnRecord>;
+    getReturnsBySaleId: (saleId: number) => Promise<SaleReturnRecord[]>;
+  };
+  reports: {
+    getZReport: (date?: string) => Promise<ZReportSummary>;
+  };
+  shifts: {
+    getCurrent: () => Promise<ShiftRecord | null>;
+    open: (openingCash: number, openedBy?: string) => Promise<ShiftRecord>;
+    close: (closingCashActual: number, notes?: string) => Promise<ShiftRecord>;
+    listRecent: (limit?: number) => Promise<ShiftRecord[]>;
   };
   printer: {
     printReceipt: (receipt: CompletedSaleReceipt) => Promise<ReceiptPrintResult>;

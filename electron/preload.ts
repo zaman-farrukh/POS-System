@@ -3,9 +3,11 @@ import type {
   AdjustStockPayload,
   CompletedSaleReceipt,
   CreateProductPayload,
+  CreateReturnPayload,
   CreateSalePayload,
   CsvImportRowInput,
   PosAPI,
+  SalesHistoryFilters,
   UpdateProductPayload,
 } from '../src/types/pos';
 
@@ -36,8 +38,26 @@ const posAPI: PosAPI = {
     create: (payload: CreateSalePayload) =>
       ipcRenderer.invoke('sales:create', payload),
     getRecent: (limit?: number) => ipcRenderer.invoke('sales:getRecent', limit),
+    search: (filters?: SalesHistoryFilters) =>
+      ipcRenderer.invoke('sales:search', filters),
     getById: (id: number) => ipcRenderer.invoke('sales:getById', id),
     getPendingSyncCount: () => ipcRenderer.invoke('sales:getPendingSyncCount'),
+    createReturn: (payload: CreateReturnPayload) =>
+      ipcRenderer.invoke('sales:createReturn', payload),
+    getReturnsBySaleId: (saleId: number) =>
+      ipcRenderer.invoke('sales:getReturnsBySaleId', saleId),
+  },
+  reports: {
+    getZReport: (date?: string) => ipcRenderer.invoke('reports:getZReport', date),
+  },
+  shifts: {
+    getCurrent: () => ipcRenderer.invoke('shifts:getCurrent'),
+    open: (openingCash: number, openedBy?: string) =>
+      ipcRenderer.invoke('shifts:open', openingCash, openedBy),
+    close: (closingCashActual: number, notes?: string) =>
+      ipcRenderer.invoke('shifts:close', closingCashActual, notes),
+    listRecent: (limit?: number) =>
+      ipcRenderer.invoke('shifts:listRecent', limit),
   },
   printer: {
     printReceipt: (receipt: CompletedSaleReceipt) =>

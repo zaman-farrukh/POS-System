@@ -6,7 +6,10 @@ import {
   PAYMENT_METHOD_ENUM,
   products,
   saleItems,
+  saleReturnItems,
+  saleReturns,
   sales,
+  shifts,
   type ProductRow,
 } from './db/schema';
 import { printerService } from './services/printer.service';
@@ -17,13 +20,20 @@ import type {
   CartItem,
   CompletedSaleReceipt,
   CreateProductPayload,
+  CreateReturnPayload,
   CreateSalePayload,
   CsvImportRowInput,
   DiscountType,
   PaymentMethod,
+  PaymentMethodTotal,
   Product,
   SaleRecord,
+  SaleReturnRecord,
+  SalesHistoryFilters,
+  SaleSummaryRecord,
+  ShiftRecord,
   UpdateProductPayload,
+  ZReportSummary,
 } from '../src/types/pos';
 
 // Store metadata placeholder — move to a `store_settings` SQLite table in a future iteration
@@ -96,6 +106,107 @@ function generateInvoiceNumber(sqlite: DatabaseContext['sqlite']): string {
   }
 
   return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+}
+
+function generateReturnNumber(sqlite: DatabaseContext['sqlite']): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const prefix = `RET-${y}${m}${d}-`;
+
+  const row = sqlite
+    .prepare(
+      `SELECT return_number FROM sale_returns WHERE return_number LIKE ? ORDER BY id DESC LIMIT 1`
+    )
+    .get(`${prefix}%`) as { return_number: string } | undefined;
+
+  let nextSeq = 1;
+  if (row?.return_number) {
+    const parsed = Number.parseInt(row.return_number.slice(prefix.length), 10);
+    if (Number.isFinite(parsed) && parsed > 0) nextSeq = parsed + 1;
+  }
+  return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+}
+
+function toLocalDateKey(isoString: string): string {
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return isoString.slice(0, 10);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function computeZReportForDate(targetDate?: string): ZReportSummary {
+  const { db } = getDb();
+  const dateKey =
+    typeof targetDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)
+      ? targetDate
+      : toLocalDateKey(new Date().toISOString());
+
+  const allSales = db.select().from(sales).all();
+  const daySales = allSales.filter((s) => toLocalDateKey(s.created_at) === dateKey);
+  const allReturns = db.select().from(saleReturns).all();
+  const dayReturns = allReturns.filter(
+    (r) => toLocalDateKey(r.created_at) === dateKey
+  );
+
+  const methodMap = new Map<PaymentMethod, PaymentMethodTotal>();
+  for (const method of PAYMENT_METHOD_ENUM) {
+    methodMap.set(method, {
+      method,
+      sales_total: 0,
+      returns_total: 0,
+      net_total: 0,
+      invoice_count: 0,
+    });
+  }
+
+  let grossSales = 0;
+  let discountTotal = 0;
+  let taxTotal = 0;
+
+  for (const s of daySales) {
+    grossSales = roundCurrency(grossSales + s.grand_total);
+    discountTotal = roundCurrency(discountTotal + s.discount_total);
+    taxTotal = roundCurrency(taxTotal + s.tax_total);
+    const bucket = methodMap.get(s.payment_method as PaymentMethod);
+    if (bucket) {
+      bucket.sales_total = roundCurrency(bucket.sales_total + s.grand_total);
+      bucket.invoice_count += 1;
+    }
+  }
+
+  let refundsTotal = 0;
+  for (const r of dayReturns) {
+    refundsTotal = roundCurrency(refundsTotal + r.refund_total);
+    const bucket = methodMap.get(r.refund_method as PaymentMethod);
+    if (bucket) {
+      bucket.returns_total = roundCurrency(bucket.returns_total + r.refund_total);
+    }
+  }
+
+  const byPaymentMethod = PAYMENT_METHOD_ENUM.map((method) => {
+    const b = methodMap.get(method)!;
+    b.net_total = roundCurrency(b.sales_total - b.returns_total);
+    return b;
+  });
+
+  const netCash = methodMap.get('CASH')?.net_total ?? 0;
+
+  return {
+    date: dateKey,
+    invoice_count: daySales.length,
+    return_count: dayReturns.length,
+    gross_sales: grossSales,
+    discount_total: discountTotal,
+    tax_total: taxTotal,
+    refunds_total: refundsTotal,
+    net_sales: roundCurrency(grossSales - refundsTotal),
+    by_payment_method: byPaymentMethod,
+    net_cash_sales: netCash,
+  };
 }
 
 function validateProductFields(input: CreateProductPayload) {
@@ -612,6 +723,340 @@ function registerIpcHandlers(): void {
       .where(eq(sales.sync_status, 'PENDING'))
       .get();
     return row?.value ?? 0;
+  });
+
+  ipcMain.handle(
+    'sales:search',
+    (_event, filters?: SalesHistoryFilters): SaleSummaryRecord[] => {
+      const { db } = getDb();
+      const q = (filters?.query ?? '').trim().toLowerCase();
+      const methodFilter = filters?.payment_method ?? 'ALL';
+      const dateFrom = filters?.date_from?.trim() || '';
+      const dateTo = filters?.date_to?.trim() || '';
+      const limit = Math.min(300, Math.max(1, Math.floor(filters?.limit ?? 150)));
+
+      const allSales = db.select().from(sales).orderBy(desc(sales.id)).all();
+      const allReturns = db.select().from(saleReturns).all();
+
+      const refundedBySale = new Map<number, number>();
+      for (const ret of allReturns) {
+        refundedBySale.set(
+          ret.sale_id,
+          roundCurrency((refundedBySale.get(ret.sale_id) ?? 0) + ret.refund_total)
+        );
+      }
+
+      const filtered = allSales.filter((sale) => {
+        if (q && !sale.invoice_number.toLowerCase().includes(q)) return false;
+        if (methodFilter !== 'ALL' && sale.payment_method !== methodFilter) {
+          return false;
+        }
+        const localDate = toLocalDateKey(sale.created_at);
+        if (dateFrom && localDate < dateFrom) return false;
+        if (dateTo && localDate > dateTo) return false;
+        return true;
+      });
+
+      return filtered.slice(0, limit).map((sale) => {
+        const refunded = refundedBySale.get(sale.id) ?? 0;
+        const return_status: SaleSummaryRecord['return_status'] =
+          refunded <= 0
+            ? 'NONE'
+            : refunded >= sale.grand_total - 0.01
+              ? 'FULL'
+              : 'PARTIAL';
+        return {
+          ...sale,
+          payment_method: sale.payment_method as PaymentMethod,
+          refunded_total: refunded,
+          return_status,
+        };
+      });
+    }
+  );
+
+  ipcMain.handle(
+    'sales:getReturnsBySaleId',
+    (_event, saleId: number): SaleReturnRecord[] => {
+      const { db } = getDb();
+      const rows = db
+        .select()
+        .from(saleReturns)
+        .where(eq(saleReturns.sale_id, Number(saleId)))
+        .orderBy(desc(saleReturns.id))
+        .all();
+
+      return rows.map((ret) => {
+        const items = db
+          .select()
+          .from(saleReturnItems)
+          .where(eq(saleReturnItems.return_id, ret.id))
+          .all();
+        return {
+          ...ret,
+          refund_method: ret.refund_method as PaymentMethod,
+          items,
+        };
+      });
+    }
+  );
+
+  ipcMain.handle(
+    'sales:createReturn',
+    (_event, payload: CreateReturnPayload): SaleReturnRecord => {
+      const { db, sqlite } = getDb();
+      if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
+        throw new Error('Select at least one item to return.');
+      }
+      if (!isValidPaymentMethod(payload.refund_method)) {
+        throw new Error(`Unsupported refund method: ${String(payload.refund_method)}`);
+      }
+
+      const reason =
+        typeof payload.reason === 'string' && payload.reason.trim()
+          ? payload.reason.trim()
+          : 'Customer Return';
+
+      const tx = sqlite.transaction((): SaleReturnRecord => {
+        const saleRow = db
+          .select()
+          .from(sales)
+          .where(eq(sales.id, Number(payload.sale_id)))
+          .get();
+        if (!saleRow) throw new Error('Original sale invoice not found.');
+
+        const soldLines = db
+          .select()
+          .from(saleItems)
+          .where(eq(saleItems.sale_id, saleRow.id))
+          .all();
+        const soldById = new Map(soldLines.map((l) => [l.id, l]));
+
+        const prevReturns = db
+          .select()
+          .from(saleReturns)
+          .where(eq(saleReturns.sale_id, saleRow.id))
+          .all();
+        const alreadyReturnedByLine = new Map<number, number>();
+        for (const pr of prevReturns) {
+          const prItems = db
+            .select()
+            .from(saleReturnItems)
+            .where(eq(saleReturnItems.return_id, pr.id))
+            .all();
+          for (const pri of prItems) {
+            alreadyReturnedByLine.set(
+              pri.sale_item_id,
+              (alreadyReturnedByLine.get(pri.sale_item_id) ?? 0) + pri.qty
+            );
+          }
+        }
+
+        const prepared: Array<{
+          sale_item_id: number;
+          product_id: number;
+          qty: number;
+          refund_amount: number;
+        }> = [];
+        let refundTotal = 0;
+
+        for (const req of payload.items) {
+          const qty = Math.floor(Number(req.qty));
+          if (!Number.isFinite(qty) || qty <= 0) continue;
+
+          const line = soldById.get(Number(req.sale_item_id));
+          if (!line) throw new Error('Referenced invoice item not found.');
+
+          const prevQty = alreadyReturnedByLine.get(line.id) ?? 0;
+          const remaining = line.qty - prevQty;
+          if (qty > remaining) {
+            throw new Error(
+              `Cannot return ${qty} unit(s); only ${remaining} remaining returnable.`
+            );
+          }
+
+          // Proportional unit refund preserving exact net discounts & GST paid
+          const perUnitRefund = line.line_total / line.qty;
+          const refundAmount =
+            qty === remaining && prevQty === 0
+              ? roundCurrency(line.line_total)
+              : roundCurrency(perUnitRefund * qty);
+
+          refundTotal = roundCurrency(refundTotal + refundAmount);
+          prepared.push({
+            sale_item_id: line.id,
+            product_id: line.product_id,
+            qty,
+            refund_amount: refundAmount,
+          });
+        }
+
+        if (prepared.length === 0) {
+          throw new Error('Return quantity must be greater than 0.');
+        }
+
+        const returnNumber = generateReturnNumber(sqlite);
+        const createdAt = new Date().toISOString();
+
+        const insertedReturn = db
+          .insert(saleReturns)
+          .values({
+            return_number: returnNumber,
+            sale_id: saleRow.id,
+            invoice_number: saleRow.invoice_number,
+            reason,
+            refund_method: payload.refund_method,
+            refund_total: refundTotal,
+            created_at: createdAt,
+          })
+          .returning()
+          .get();
+
+        if (!insertedReturn) throw new Error('Failed to create return record.');
+
+        const insertedItems = prepared.map((item) => {
+          const row = db
+            .insert(saleReturnItems)
+            .values({
+              return_id: insertedReturn.id,
+              sale_item_id: item.sale_item_id,
+              product_id: item.product_id,
+              qty: item.qty,
+              refund_amount: item.refund_amount,
+            })
+            .returning()
+            .get();
+          if (!row) throw new Error('Failed to persist returned item.');
+
+          // Atomically restore returned stock back into inventory
+          db.update(products)
+            .set({ stock_qty: sql`${products.stock_qty} + ${item.qty}` })
+            .where(eq(products.id, item.product_id))
+            .run();
+
+          return row;
+        });
+
+        return {
+          ...insertedReturn,
+          refund_method: insertedReturn.refund_method as PaymentMethod,
+          items: insertedItems,
+        };
+      });
+
+      return tx();
+    }
+  );
+
+  // ── Z-Reports & Shifts ──────────────────────────────────────────────────────
+  ipcMain.handle('reports:getZReport', (_event, date?: string): ZReportSummary => {
+    return computeZReportForDate(date);
+  });
+
+  ipcMain.handle('shifts:getCurrent', (): ShiftRecord | null => {
+    const { db } = getDb();
+    const row = db
+      .select()
+      .from(shifts)
+      .where(eq(shifts.status, 'OPEN'))
+      .orderBy(desc(shifts.id))
+      .get();
+    return row ? { ...row, status: row.status as ShiftRecord['status'] } : null;
+  });
+
+  ipcMain.handle(
+    'shifts:open',
+    (_event, openingCash: number, openedBy?: string): ShiftRecord => {
+      const { db } = getDb();
+      const existing = db
+        .select()
+        .from(shifts)
+        .where(eq(shifts.status, 'OPEN'))
+        .get();
+      if (existing) {
+        throw new Error('A shift is already open. Close it before opening a new one.');
+      }
+      const cash = roundCurrency(Math.max(0, Number(openingCash) || 0));
+      const inserted = db
+        .insert(shifts)
+        .values({
+          opened_at: new Date().toISOString(),
+          opening_cash: cash,
+          opened_by: openedBy?.trim() || 'Default Cashier',
+          status: 'OPEN',
+        })
+        .returning()
+        .get();
+      if (!inserted) throw new Error('Failed to open shift.');
+      return { ...inserted, status: inserted.status as ShiftRecord['status'] };
+    }
+  );
+
+  ipcMain.handle(
+    'shifts:close',
+    (_event, closingCashActual: number, notes?: string): ShiftRecord => {
+      const { db } = getDb();
+      const current = db
+        .select()
+        .from(shifts)
+        .where(eq(shifts.status, 'OPEN'))
+        .orderBy(desc(shifts.id))
+        .get();
+      if (!current) throw new Error('No open shift found to close.');
+
+      const actual = roundCurrency(Math.max(0, Number(closingCashActual) || 0));
+      // Compute expected cash drawer balance from cash sales - cash refunds since shift opened
+      const allSales = db.select().from(sales).all();
+      const allReturns = db.select().from(saleReturns).all();
+      const shiftStart = new Date(current.opened_at).getTime();
+
+      const cashSales = allSales
+        .filter(
+          (s) =>
+            s.payment_method === 'CASH' &&
+            new Date(s.created_at).getTime() >= shiftStart
+        )
+        .reduce((sum, s) => sum + s.grand_total, 0);
+      const cashRefunds = allReturns
+        .filter(
+          (r) =>
+            r.refund_method === 'CASH' &&
+            new Date(r.created_at).getTime() >= shiftStart
+        )
+        .reduce((sum, r) => sum + r.refund_total, 0);
+
+      const expected = roundCurrency(current.opening_cash + cashSales - cashRefunds);
+      const difference = roundCurrency(actual - expected);
+
+      const updated = db
+        .update(shifts)
+        .set({
+          closed_at: new Date().toISOString(),
+          closing_cash_expected: expected,
+          closing_cash_actual: actual,
+          cash_difference: difference,
+          notes: notes?.trim() || null,
+          status: 'CLOSED',
+        })
+        .where(eq(shifts.id, current.id))
+        .returning()
+        .get();
+
+      if (!updated) throw new Error('Failed to close shift.');
+      return { ...updated, status: updated.status as ShiftRecord['status'] };
+    }
+  );
+
+  ipcMain.handle('shifts:listRecent', (_event, limit = 20): ShiftRecord[] => {
+    const { db } = getDb();
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(Number(limit) || 20)));
+    return db
+      .select()
+      .from(shifts)
+      .orderBy(desc(shifts.id))
+      .limit(safeLimit)
+      .all()
+      .map((s) => ({ ...s, status: s.status as ShiftRecord['status'] }));
   });
 
   // ── Thermal Printer ─────────────────────────────────────────────────────────
